@@ -1,0 +1,7 @@
+tmp/
+build/
+.pio/
+.vscode/
+*.bin
+*.elf
+*.map
