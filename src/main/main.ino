@@ -26,11 +26,18 @@ char fmt[10];
 #define DATAFONTSMALLTEXT &Blockletter8pt7b // Font for smaller text labels
 
 // Motor and wheel parameters for speed calculation
+#define DISPLAY_ERPM 1 // 1: display raw VESC ERPM; 0: display calculated km/h
 #define MOTOR_POLES 30 // Number of motor poles (30 for typical E-scooters)
 #define WHEEL_DIAMETER_MM 246 // Diameter of the wheel in millimeters
 #define GEAR_RAITO 1.0 // Motor pulley teeth count (1:1 gearing)
 #define PI 3.141592 // Pi constant
 #define SCONST 0.12 // Conversion factor from RPM to speed (km/h)
+
+#if DISPLAY_ERPM
+  #define SPEED_UNIT_LABEL "ERPM"
+#else
+  #define SPEED_UNIT_LABEL "km/h"
+#endif
 
 // Pin configs for the hardware
 
@@ -110,12 +117,23 @@ FlickerFreePrint<TFT_eSPI> Data10t(&tft, TFT_WHITE, TFT_BLACK);
 FlickerFreePrint<TFT_eSPI> Data11t(&tft, TFT_WHITE, TFT_BLACK);
 
 #ifdef DO_LOGO_DRAW
-void pngDraw(PNGDRAW * pDraw) {
+int pngDraw(PNGDRAW * pDraw) {
   uint16_t lineBuffer[TFT_LANDSCAPE_WIDTH];
   png.getLineAsRGB565(pDraw, lineBuffer, PNG_RGB565_BIG_ENDIAN, 0xffffffff);
   tft.pushImage(0, pDraw->y, pDraw->iWidth, 1, lineBuffer);
+  return 1;
 }
 #endif
+
+void drawSpeedUnit() {
+  // Cover the unit embedded in the background and draw the selected unit.
+  tft.fillRect(174, 238, 68, 20, TFT_BLACK);
+  tft.setTextDatum(MC_DATUM);
+  tft.setTextColor(TFT_WHITE, TFT_BLACK);
+  tft.setFreeFont(DATAFONTSMALLTEXT);
+  tft.drawString(SPEED_UNIT_LABEL, 200, 249);
+  tft.setTextDatum(TL_DATUM);
+}
 
 void checkvalues() {
   total_km = startup_total_km + trip;
@@ -181,6 +199,7 @@ void setup(void) {
   }
   png.close();
   #endif
+  drawSpeedUnit();
 }
 void loop() {
   UART.getVescValues();
@@ -198,18 +217,34 @@ void loop() {
 
   //Main Speed --------------------------------------------------------------------------
 
-  int speedINT = _max(speed, 0);
-  if (speedINT > HIGH_SPEED_WARNING) {
+  #if DISPLAY_ERPM
+  long speedDisplayValue = (long)UART.data.rpm;
+  if (speedDisplayValue < 0) {
+    speedDisplayValue = -speedDisplayValue;
+  }
+  COLOR_WARNING_SPEED = TFT_WHITE;
+  #else
+  long speedDisplayValue = _max((long)speed, 0L);
+  if (speedDisplayValue > HIGH_SPEED_WARNING) {
     COLOR_WARNING_SPEED = TFT_RED;
   } else {
     COLOR_WARNING_SPEED = TFT_WHITE;
   }
+  #endif
   Data1.setTextColor(TFT_BLACK, TFT_BLACK);
-  
+
+  #if DISPLAY_ERPM
+  // Raw ERPM normally has 4-5 digits, so use a narrower numeric font.
+  tft.setTextFont(7);
+  tft.setTextSize(2);
+  tft.setCursor(80, 110);
+  #else
   tft.setFreeFont(SPEEDFONT);
   tft.setCursor(160, 220);
+  #endif
   Data1.setTextColor(COLOR_WARNING_SPEED, TFT_BLACK);
-  Data1.print(speedINT);
+  Data1.print(speedDisplayValue);
+  tft.setTextSize(1);
 
   //Vesc Temp --------------------------------------------------------------------------
 
