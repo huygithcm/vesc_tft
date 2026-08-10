@@ -41,8 +41,8 @@ char fmt[10];
 
 // Pin configs for the hardware
 
-#define RXD2 22 // DISPLAY RX 22 TO VESC TX
-#define TXD2 27 // DISPLAY TX 27 TO VESC RX
+#define RXD2 35 // DISPLAY RX GPIO35 <- VESC TX
+#define TXD2 22 // DISPLAY TX GPIO22 -> VESC RX
 
 #define LDR_PIN 34 // Light Detecting Resistor that sits on top right of the display
 #define LCD_BACK_LIGHT_PIN 21
@@ -117,11 +117,37 @@ FlickerFreePrint<TFT_eSPI> Data10t(&tft, TFT_WHITE, TFT_BLACK);
 FlickerFreePrint<TFT_eSPI> Data11t(&tft, TFT_WHITE, TFT_BLACK);
 
 #ifdef DO_LOGO_DRAW
-int pngDraw(PNGDRAW * pDraw) {
+// PNGdec 1.0.x uses a void callback, while newer releases use int.
+// Derive the return type from PNG_DRAW_CALLBACK so both APIs compile.
+template <typename Callback>
+struct PngCallbackReturn;
+
+template <typename ReturnType, typename ArgumentType>
+struct PngCallbackReturn<ReturnType(ArgumentType)> {
+  typedef ReturnType Type;
+};
+
+template <typename ReturnType>
+struct PngCallbackSuccess {
+  static ReturnType value() {
+    return static_cast<ReturnType>(1);
+  }
+};
+
+template <>
+struct PngCallbackSuccess<void> {
+  static void value() {}
+};
+
+typedef PngCallbackReturn<PNG_DRAW_CALLBACK>::Type PngDrawReturn;
+
+PngDrawReturn pngDraw(PNGDRAW * pDraw);
+
+PngDrawReturn pngDraw(PNGDRAW * pDraw) {
   uint16_t lineBuffer[TFT_LANDSCAPE_WIDTH];
   png.getLineAsRGB565(pDraw, lineBuffer, PNG_RGB565_BIG_ENDIAN, 0xffffffff);
   tft.pushImage(0, pDraw->y, pDraw->iWidth, 1, lineBuffer);
-  return 1;
+  return PngCallbackSuccess<PngDrawReturn>::value();
 }
 #endif
 
