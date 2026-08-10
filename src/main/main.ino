@@ -21,14 +21,14 @@ char fmt[10];
 
 // Font settings for various display elements
 #define SPEEDFONT &JerseyM54_82pt7b // Large font for displaying speed
-#define DATAFONTSMALL2 &JerseyM54_14pt7b // Small font for other data values
+#define DATAFONTSMALL2 &JerseyM54_14pt7b // Base font scaled 2x for Battery and Watts values
 #define DATAFONTSMALL &JerseyM54_18pt7b // Alternative small font
 #define DATAFONTSMALLTEXT &Blockletter8pt7b // Font for smaller text labels
 
 // Motor and wheel parameters for speed calculation
-#define DISPLAY_ERPM 1 // 1: display raw VESC ERPM; 0: display calculated km/h
-#define MOTOR_POLES 30 // Number of motor poles (30 for typical E-scooters)
-#define WHEEL_DIAMETER_MM 246 // Diameter of the wheel in millimeters
+#define DISPLAY_ERPM 0 // 1: display raw VESC ERPM; 0: display calculated km/h
+#define MOTOR_POLES 14 // Number of motor poles
+#define WHEEL_DIAMETER_MM 40 // Diameter of the wheel in millimeters
 #define GEAR_RAITO 1.0 // Motor pulley teeth count (1:1 gearing)
 #define PI 3.141592 // Pi constant
 #define SCONST 0.12 // Conversion factor from RPM to speed (km/h)
@@ -45,7 +45,7 @@ char fmt[10];
 #define TXD2 22 // DISPLAY TX GPIO22 -> VESC RX
 
 #define LDR_PIN 34 // Light Detecting Resistor that sits on top right of the display
-#define LCD_BACK_LIGHT_PIN 21
+#define LCD_BACK_LIGHT_PIN 27
 
 // Display configuration. The panel is 320x480 in portrait orientation and is
 // used as a native 480x320 landscape display.
@@ -157,7 +157,7 @@ void drawSpeedUnit() {
   tft.setTextDatum(MC_DATUM);
   tft.setTextColor(TFT_WHITE, TFT_BLACK);
   tft.setFreeFont(DATAFONTSMALLTEXT);
-  tft.drawString(SPEED_UNIT_LABEL, 200, 249);
+  tft.drawString(SPEED_UNIT_LABEL, TFT_LANDSCAPE_WIDTH / 2, 249);
   tft.setTextDatum(TL_DATUM);
 }
 
@@ -257,20 +257,41 @@ void loop() {
     COLOR_WARNING_SPEED = TFT_WHITE;
   }
   #endif
-  Data1.setTextColor(TFT_BLACK, TFT_BLACK);
-
   #if DISPLAY_ERPM
-  // Raw ERPM normally has 4-5 digits, so use a narrower numeric font.
+  // Center raw ERPM even when its number of digits changes.
+  static char previousErpmText[12] = "";
+  static int16_t previousErpmX = -1;
+  char erpmText[12];
+  snprintf(erpmText, sizeof(erpmText), "%ld", speedDisplayValue);
+
   tft.setTextFont(7);
   tft.setTextSize(2);
-  tft.setCursor(80, 110);
+  const int16_t erpmY = 104;
+
+  if (strcmp(erpmText, previousErpmText) != 0) {
+    if (previousErpmX >= 0) {
+      tft.setCursor(previousErpmX, erpmY);
+      tft.setTextColor(TFT_BLACK, TFT_BLACK);
+      tft.print(previousErpmText);
+    }
+
+    const int16_t erpmX = (tft.width() - tft.textWidth(erpmText)) / 2;
+    tft.setCursor(erpmX, erpmY);
+    tft.setTextColor(COLOR_WARNING_SPEED, TFT_BLACK);
+    tft.print(erpmText);
+
+    strncpy(previousErpmText, erpmText, sizeof(previousErpmText) - 1);
+    previousErpmText[sizeof(previousErpmText) - 1] = '\0';
+    previousErpmX = erpmX;
+  }
+  tft.setTextSize(1);
   #else
+  Data1.setTextColor(TFT_BLACK, TFT_BLACK);
   tft.setFreeFont(SPEEDFONT);
   tft.setCursor(160, 220);
-  #endif
   Data1.setTextColor(COLOR_WARNING_SPEED, TFT_BLACK);
   Data1.print(speedDisplayValue);
-  tft.setTextSize(1);
+  #endif
 
   //Vesc Temp --------------------------------------------------------------------------
 
@@ -329,10 +350,12 @@ void loop() {
   }
 
   tft.setFreeFont(DATAFONTSMALL2);
+  tft.setTextSize(2);
   Data4.setTextColor(BATTERY_WARNING_COLOR, TFT_BLACK);
   tft.setCursor(20, 70);
   dtostrf(UART.data.inpVoltage, 3, 1, fmt);
   Data4.print(fmt);
+  tft.setTextSize(1);
 
   tft.setCursor(20, 82);
   tft.setTextFont(1);
@@ -343,10 +366,12 @@ void loop() {
 
   if (UART.data.error == 0){ // Display Watts when no error(0)
 	  tft.setFreeFont(DATAFONTSMALL2);
+	  tft.setTextSize(2);
 	  Data10.setTextColor(TFT_WHITE, TFT_BLACK);
-	  tft.setCursor(390, 70);
+	  tft.setCursor(355, 70);
 	  dtostrf(watts, 5, 0, fmt);
 	  Data10.print(fmt);
+	  tft.setTextSize(1);
 	
 	  tft.setCursor(410, 82);
 	  tft.setTextFont(1);
@@ -359,10 +384,12 @@ void loop() {
 	    ERROR_WARNING_COLOR = TFT_GREEN;
 	  }
 	  tft.setFreeFont(DATAFONTSMALL2);
+	  tft.setTextSize(2);
 	  Data10.setTextColor(ERROR_WARNING_COLOR, TFT_BLACK);
-	  tft.setCursor(420, 70);
+	  tft.setCursor(404, 70);
 	  dtostrf(UART.data.error, 2, 0, fmt);
 	  Data10.print(fmt);
+	  tft.setTextSize(1);
 				
 	  tft.setCursor(410, 82);
 	  tft.setTextFont(1);
