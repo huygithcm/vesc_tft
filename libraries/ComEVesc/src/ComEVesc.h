@@ -26,7 +26,12 @@ class ComEVesc
         float tempMotor;
         float pidPos;
         uint8_t id;
-        mc_fault_code error; 
+        mc_fault_code error;
+
+        /* Only filled in by getVescValuesSetup(). The VESC computes both from Motor Settings
+           -> General -> Additional Info (motor poles, gear ratio, wheel diameter). */
+        float speed;            // m/s
+        float distanceAbs;      // meters
 	};
 
 	/** Struct to hold the nunchuck values to send over UART */
@@ -105,6 +110,26 @@ class ComEVesc
          * @return     True if successfull otherwise false
          */
         bool getVescValues(uint8_t canId);
+
+        /**
+         * @brief      Sends COMM_GET_VALUES_SETUP and stores the returned data.
+         *             Unlike getVescValues(), the reply contains the speed in m/s and the
+         *             travelled distance in meters already computed by the VESC, so the
+         *             display does not have to convert ERPM/tachometer itself.
+         *             Requires motor poles, gear ratio and wheel diameter to be set in
+         *             VESC Tool (Motor Settings -> General -> Additional Info).
+         *
+         * @return     True if successfull otherwise false
+         */
+        bool getVescValuesSetup(void);
+
+        /**
+         * @brief      Sends COMM_GET_VALUES_SETUP and stores the returned data
+         * @param      canId  - The CAN ID of the VESC
+         *
+         * @return     True if successfull otherwise false
+         */
+        bool getVescValuesSetup(uint8_t canId);
 
         /**
          * @brief      Sends values for joystick and buttons to the nunchuck app

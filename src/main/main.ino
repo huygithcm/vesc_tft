@@ -9,12 +9,8 @@ float trip;
 float startup_total_km;
 float last_total_km_stored;
 float total_km;
-float tacho;
-float rpm;
 float speed;
 float watts;
-float wheel_diameter;
-int maxspeed;
 int brightness = 255;
 char fmt[10];
 
@@ -25,13 +21,10 @@ char fmt[10];
 #define DATAFONTSMALL &JerseyM54_18pt7b // Alternative small font
 #define DATAFONTSMALLTEXT &Blockletter8pt7b // Font for smaller text labels
 
-// Motor and wheel parameters for speed calculation
-#define DISPLAY_ERPM 0 // 1: display raw VESC ERPM; 0: display calculated km/h
-#define MOTOR_POLES 14 // Number of motor poles
-#define WHEEL_DIAMETER_MM 40 // Diameter of the wheel in millimeters
-#define GEAR_RAITO 1.0 // Motor pulley teeth count (1:1 gearing)
-#define PI 3.141592 // Pi constant
-#define SCONST 0.12 // Conversion factor from RPM to speed (km/h)
+// Speed and distance come straight from the VESC (COMM_GET_VALUES_SETUP), which converts
+// them using the motor poles, gear ratio and wheel diameter stored in its own settings
+// (VESC Tool -> Motor Settings -> General -> Additional Info).
+#define DISPLAY_ERPM 0 // 1: display raw VESC ERPM; 0: display km/h
 
 #if DISPLAY_ERPM
   #define SPEED_UNIT_LABEL "ERPM"
@@ -46,6 +39,7 @@ char fmt[10];
 
 #define LDR_PIN 34 // Light Detecting Resistor that sits on top right of the display
 #define LCD_BACK_LIGHT_PIN 27
+#define STARTUP_DISPLAY_MS 3000
 
 // Display configuration. The panel is 320x480 in portrait orientation and is
 // used as a native 480x320 landscape display.
@@ -149,6 +143,27 @@ PngDrawReturn pngDraw(PNGDRAW * pDraw) {
   tft.pushImage(0, pDraw->y, pDraw->iWidth, 1, lineBuffer);
   return PngCallbackSuccess<PngDrawReturn>::value();
 }
+
+bool drawFlashPng(const unsigned char *imageData, size_t imageSize, const char *imageName) {
+  int16_t result = png.openFLASH((uint8_t *)imageData, imageSize, pngDraw);
+
+  #ifdef DEBUG_MODE
+  Serial.printf("PNG %s open: %d\n", imageName, result);
+  #endif
+
+  if (result == PNG_SUCCESS) {
+    tft.startWrite();
+    result = png.decode(NULL, 0);
+    tft.endWrite();
+  }
+  png.close();
+
+  #ifdef DEBUG_MODE
+  Serial.printf("PNG %s decode: %d\n", imageName, result);
+  #endif
+
+  return result == PNG_SUCCESS;
+}
 #endif
 
 void drawSpeedUnit() {
@@ -171,6 +186,10 @@ void checkvalues() {
 }
 
 void setup(void) {
+  #ifdef DEBUG_MODE
+  Serial.begin(115200); // Debug MicroUSB
+  #endif
+
   VescSerial.begin(115200, SERIAL_8N1, RXD2, TXD2); // VESC RX TX
   // Wait for the Serial port to be ready
   while (!VescSerial) {
@@ -178,14 +197,24 @@ void setup(void) {
   }
   UART.setSerialPort(&VescSerial);
   #ifdef DEBUG_MODE
-  Serial.begin(115200); // Debug MicroUSB ?
   UART.setDebugPort(&Serial);
   #endif
+
+  // The startup image is drawn before loop(), so the backlight must already be on.
+  pinMode(LCD_BACK_LIGHT_PIN, OUTPUT);
+  analogWrite(LCD_BACK_LIGHT_PIN, brightness);
+
   tft.begin();
   EEPROM.begin(100);
   tft.setRotation(TFT_LANDSCAPE_ROTATION);
   tft.fillScreen(TFT_BLACK);
-  UART.getVescValues();
+
+  #ifdef DO_LOGO_DRAW
+  drawFlashPng(startup_image, sizeof(startup_image), "startup");
+  delay(STARTUP_DISPLAY_MS);
+  #endif
+
+  UART.getVescValuesSetup();
   EEPROM_readAnything(EEPROM_MAGIC_VALUE, startup_total_km);
   if (isnan(startup_total_km)) {
     tft.setCursor(150, 160);
@@ -201,39 +230,21 @@ void setup(void) {
     ESP.restart();
   }
   last_total_km_stored = startup_total_km;
-  tacho = (UART.data.tachometerAbs / (MOTOR_POLES * 3));
-  trip = tacho / 1000;
+  trip = UART.data.distanceAbs / 1000.0;
   if (startup_total_km != 0) {
     startup_total_km = startup_total_km - trip;
   }
 
   #ifdef DO_LOGO_DRAW
-  int16_t rc_bg = png.openFLASH((uint8_t * ) startup_image, sizeof(startup_image), pngDraw);
-  if (rc_bg == PNG_SUCCESS) {
-    tft.startWrite();
-    rc_bg = png.decode(NULL, 0);
-    tft.endWrite();
-  }
-  png.close();
-  delay(3000);
   tft.fillScreen(TFT_BLACK);
-  int16_t rc_mainbg = png.openFLASH((uint8_t * ) background_image, sizeof(background_image), pngDraw);
-  if (rc_mainbg == PNG_SUCCESS) {
-    tft.startWrite();
-    rc_mainbg = png.decode(NULL, 0);
-    tft.endWrite();
-  }
-  png.close();
+  drawFlashPng(background_image, sizeof(background_image), "background");
   #endif
   drawSpeedUnit();
 }
 void loop() {
-  UART.getVescValues();
-  tacho = (UART.data.tachometerAbs / (MOTOR_POLES * 3));
-  rpm = (UART.data.rpm / (MOTOR_POLES / 2));
-  trip = tacho / 1000;
-  wheel_diameter = (PI * WHEEL_DIAMETER_MM / 1000);
-  speed = ((rpm * wheel_diameter * GEAR_RAITO) / 1000) * 60;
+  UART.getVescValuesSetup();
+  trip = UART.data.distanceAbs / 1000.0; // The VESC counts meters for us
+  speed = UART.data.speed * 3.6; // The VESC reports m/s, only the unit changes here
   watts = UART.data.inpVoltage*UART.data.avgInputCurrent;
   int sensorValue = analogRead(LDR_PIN);
   if(sensorValue <= 200){sensorValue = 200;}

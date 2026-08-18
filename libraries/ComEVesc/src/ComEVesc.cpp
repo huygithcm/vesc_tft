@@ -225,6 +225,34 @@ bool ComEVesc::processReadPacket(uint8_t * message) {
 
 		break;
 
+		case COMM_GET_VALUES_SETUP: // Structure defined here: https://github.com/vedderb/bldc/blob/master/comm/commands.c (case COMM_GET_VALUES_SETUP)
+
+			data.tempMosfet			= buffer_get_float16(message, 10.0, &index);		// 2 bytes - mc_interface_temp_fet_filtered()
+			data.tempMotor			= buffer_get_float16(message, 10.0, &index);		// 2 bytes - mc_interface_temp_motor_filtered()
+			data.avgMotorCurrent	= buffer_get_float32(message, 100.0, &index);	// 4 bytes - setup_values.current_tot
+			data.avgInputCurrent	= buffer_get_float32(message, 100.0, &index);	// 4 bytes - setup_values.current_in_tot
+			data.dutyCycleNow		= buffer_get_float16(message, 1000.0, &index);	// 2 bytes - mc_interface_get_duty_cycle_now()
+			data.rpm				= buffer_get_float32(message, 1.0, &index);		// 4 bytes - mc_interface_get_rpm() (ERPM)
+			data.speed				= buffer_get_float32(message, 1000.0, &index);	// 4 bytes - mc_interface_get_speed() in m/s
+			data.inpVoltage			= buffer_get_float16(message, 10.0, &index);		// 2 bytes - mc_interface_get_input_voltage_filtered()
+			index += 2; // Skip 2 bytes - mc_interface_get_battery_level()
+			data.ampHours			= buffer_get_float32(message, 10000.0, &index);	// 4 bytes - setup_values.ah_tot
+			data.ampHoursCharged	= buffer_get_float32(message, 10000.0, &index);	// 4 bytes - setup_values.ah_charge_tot
+			data.wattHours			= buffer_get_float32(message, 10000.0, &index);	// 4 bytes - setup_values.wh_tot
+			data.wattHoursCharged	= buffer_get_float32(message, 10000.0, &index);	// 4 bytes - setup_values.wh_charge_tot
+			index += 4; // Skip 4 bytes - mc_interface_get_distance()
+			data.distanceAbs		= buffer_get_float32(message, 1000.0, &index);	// 4 bytes - mc_interface_get_distance_abs() in meters
+			data.pidPos				= buffer_get_float32(message, 1000000.0, &index);// 4 bytes - mc_interface_get_pid_pos_now()
+			data.error				= (mc_fault_code)message[index++];				// 1 byte  - mc_interface_get_fault()
+			data.id					= message[index++];								// 1 byte  - app_get_configuration()->controller_id
+
+			// The firmware sends more fields after this one (num_vescs, wh_batt_left,
+			// odometer, uptime), none of which are used here.
+
+			return true;
+
+		break;
+
 		/* case COMM_GET_VALUES_SELECTIVE:
 
 			uint32_t mask = 0xFFFFFFFF; */
@@ -255,8 +283,8 @@ bool ComEVesc::getFWversion(uint8_t canId){
 
 	uint8_t message[256];
 	int messageLength = receiveUartMessage(message);
-	if (messageLength > 0) { 
-		return processReadPacket(message); 
+	if (messageLength > 0) {
+		return processReadPacket(message);
 	}
 	return false;
 }
@@ -294,10 +322,42 @@ bool ComEVesc::getVescValues(uint8_t canId) {
 	}
 
 	if (messageLength > 55) {
-		return processReadPacket(message); 
+		return processReadPacket(message);
 	}
 	return false;
 }
+
+bool ComEVesc::getVescValuesSetup(void) {
+	return getVescValuesSetup(0);
+}
+
+bool ComEVesc::getVescValuesSetup(uint8_t canId) {
+
+	if (debugPort!=NULL){
+		debugPort->println("Command: COMM_GET_VALUES_SETUP "+String(canId));
+	}
+
+	int32_t index = 0;
+	int payloadSize = (canId == 0 ? 1 : 3);
+	uint8_t payload[payloadSize];
+	if (canId != 0) {
+		payload[index++] = { COMM_FORWARD_CAN };
+		payload[index++] = canId;
+	}
+	payload[index++] = { COMM_GET_VALUES_SETUP };
+
+	packSendPayload(payload, payloadSize);
+
+	uint8_t message[256];
+	int messageLength = receiveUartMessage(message);
+
+	// 57 bytes are needed to reach the controller id, the last field read here.
+	if (messageLength >= 57) {
+		return processReadPacket(message);
+	}
+	return false;
+}
+
 void ComEVesc::setNunchuckValues() {
 	return setNunchuckValues(0);
 }
@@ -459,6 +519,8 @@ void ComEVesc::printVescValues() {
 		debugPort->print("avgInputCurrent: "); 	debugPort->println(data.avgInputCurrent);
 		debugPort->print("dutyCycleNow: "); 	debugPort->println(data.dutyCycleNow);
 		debugPort->print("rpm: "); 				debugPort->println(data.rpm);
+		debugPort->print("speed (m/s): "); 		debugPort->println(data.speed);
+		debugPort->print("distance (m): "); 	debugPort->println(data.distanceAbs);
 		debugPort->print("inputVoltage: "); 	debugPort->println(data.inpVoltage);
 		debugPort->print("ampHours: "); 		debugPort->println(data.ampHours);
 		debugPort->print("ampHoursCharged: "); 	debugPort->println(data.ampHoursCharged);
