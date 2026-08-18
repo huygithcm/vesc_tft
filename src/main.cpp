@@ -1,3 +1,4 @@
+#include <Arduino.h> // Implicit in .ino sketches, required in a .cpp translation unit
 #include <FlickerFreePrint.h> // Flicker-free printing to TFT
 #include <ComEVesc.h> // Communication with VESC controller
 #include <TFT_eSPI.h> // Hardware-specific library for TFT display

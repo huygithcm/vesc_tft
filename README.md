@@ -21,31 +21,50 @@ This is a modified version of the VESC display project, optimized for the **ESP3
 
 ## 📥 Installation
 
-Follow these steps to set up the project on your ESP32-2432S028:
+This branch is built with [PlatformIO](https://platformio.org/). Nothing has to be
+installed by hand: `platformio.ini` pins the ESP32 platform, and the four libraries
+are compiled straight out of `lib/`, so the `User_Setup.h` checked in with TFT_eSPI
+is always the one used.
 
-### 1️⃣ Install Arduino IDE & ESP32 Board Support
-- Download and install the latest [Arduino IDE](https://www.arduino.cc/en/software).
-- Open **Arduino IDE** and go to **File** > **Preferences**.
-- In the "Additional Board Manager URLs" field, add:
-  ```
-  https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json
-  ```
-- Go to **Tools** > **Board** > **Boards Manager**, search for "ESP32," and install the latest ESP32 board package.
+### 1️⃣ Install PlatformIO
+- VS Code: install the **PlatformIO IDE** extension, then open this folder.
+- CLI only: `pip install platformio`.
 
-### 2️⃣ Install Required Libraries
-- Extract the `libraries.zip` file into your Arduino libraries folder (`Documents/Arduino/libraries/`).
-- If you prefer manual installation, ensure you have the following libraries installed:
-  - **TFT_eSPI** (for display control)
-  - **FlickerFreePrint** (for flicker-free text rendering)
-  - **ComEVesc** (for VESC communication)
-  - **PNGdec** (for PNG image decoding)
-  - **EEPROMAnything** (for EEPROM read/write support)
+### 2️⃣ Build
+```
+pio run
+```
 
-### 3️⃣ Flash the Code to ESP32
-- Open the `main/main.ino` file in **Arduino IDE**.
-- Select the correct board: **ESP32 Dev Module**.
-- Set the correct **COM Port**.
-- Click **Upload** and wait for the process to complete.
+### 3️⃣ Flash over USB
+```
+pio run --target upload
+```
+Add `--upload-port COM5` if the board is not detected. To watch the debug output:
+`pio device monitor` (115200 baud).
+
+### Flashing with Espressif's Flash Download Tool
+Build first, then load these files from `.pio/build/esp32dev/`:
+
+| File | Offset |
+|---|---|
+| `bootloader.bin` | `0x1000` |
+| `partitions.bin` | `0x8000` |
+| `boot_app0.bin` \* | `0xe000` |
+| `firmware.bin` | `0x10000` |
+
+\* `boot_app0.bin` is not produced by the build; copy it from
+`~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin`.
+
+Set the tool to **ESP32**, SPI SPEED `80MHz`, SPI MODE `DIO`, FLASH SIZE `32Mbit`.
+
+## 📁 Project layout
+
+```
+src/            main.cpp and the generated image headers
+lib/            ComEVesc, TFT_eSPI, PNGdec, FlickerFreePrint
+libraries/      zipped copies kept for the Arduino IDE workflow
+platformio.ini  board, flash settings and pinned platform version
+```
 
 ## 🔧 Configuration
 
