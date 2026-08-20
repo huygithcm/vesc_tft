@@ -139,7 +139,9 @@
 // driven with a PWM signal or turned OFF/ON then this must be handled by the user
 // sketch. e.g. with digitalWrite(TFT_BL, LOW);
 
+#ifndef TFT_BL                 // platformio.ini overrides this for the 2.8" board
 #define TFT_BL   27            // LED back-light control pin
+#endif
 #define TFT_BACKLIGHT_ON HIGH  // Level to turn ON back-light (HIGH or LOW)
 
 

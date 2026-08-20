@@ -16,10 +16,49 @@ int brightness = 255;
 char fmt[10];
 
 
-// Font settings for various display elements
-#define SPEEDFONT &JerseyM54_82pt7b // Large font for displaying speed
-#define DATAFONTSMALL2 &JerseyM54_14pt7b // Base font scaled 2x for Battery and Watts values
-#define DATAFONTSMALL &JerseyM54_18pt7b // Alternative small font
+// Display variant. The dashboard is laid out for the 3.5" panel (480x320);
+// DISPLAY_2_8 rebuilds the same layout on the 2.8" ESP32-2432S028R (320x240).
+// platformio.ini selects it; building without the flag keeps the 3.5" layout.
+#ifndef DISPLAY_2_8
+  #define DISPLAY_2_8 0
+#endif
+
+#if DISPLAY_2_8
+constexpr int16_t TFT_NATIVE_WIDTH = 240;
+constexpr int16_t TFT_NATIVE_HEIGHT = 320;
+constexpr int16_t TFT_LANDSCAPE_WIDTH = 320;
+constexpr int16_t TFT_LANDSCAPE_HEIGHT = 240;
+#else
+constexpr int16_t TFT_NATIVE_WIDTH = 320;
+constexpr int16_t TFT_NATIVE_HEIGHT = 480;
+constexpr int16_t TFT_LANDSCAPE_WIDTH = 480;
+constexpr int16_t TFT_LANDSCAPE_HEIGHT = 320;
+#endif
+constexpr uint8_t TFT_LANDSCAPE_ROTATION = 1;
+
+// Every coordinate in this file is written against the 480x320 layout and
+// scaled to the panel in use. The axes scale by different factors (2/3 and 3/4)
+// because the two panels have different aspect ratios; the artwork is resized
+// the same way, so the text stays aligned with the background.
+#define SX(x) ((int16_t)((x) * TFT_LANDSCAPE_WIDTH / 480))
+#define SY(y) ((int16_t)((y) * TFT_LANDSCAPE_HEIGHT / 320))
+
+// Font settings for various display elements. The 2.8" panel has no room for
+// the 82pt face, so it uses the 18pt one at triple size instead.
+#if DISPLAY_2_8
+  #define SPEEDFONT &JerseyM54_18pt7b // Large font for displaying speed
+  #define SPEED_TEXT_SIZE 3
+  #define ERPM_TEXT_SIZE 1
+  #define DATA_TEXT_SIZE 1
+  #define DATAFONTSMALL &JerseyM54_14pt7b // Alternative small font
+#else
+  #define SPEEDFONT &JerseyM54_82pt7b // Large font for displaying speed
+  #define SPEED_TEXT_SIZE 1
+  #define ERPM_TEXT_SIZE 2
+  #define DATA_TEXT_SIZE 2
+  #define DATAFONTSMALL &JerseyM54_18pt7b // Alternative small font
+#endif
+#define DATAFONTSMALL2 &JerseyM54_14pt7b // Base font for Battery and Watts values
 #define DATAFONTSMALLTEXT &Blockletter8pt7b // Font for smaller text labels
 
 // Speed and distance come straight from the VESC (COMM_GET_VALUES_SETUP), which converts
@@ -39,15 +78,13 @@ char fmt[10];
 #define TXD2 22 // DISPLAY TX GPIO22 -> VESC RX
 
 #define LDR_PIN 34 // Light Detecting Resistor that sits on top right of the display
-#define LCD_BACK_LIGHT_PIN 27
+#if DISPLAY_2_8
+  #define LCD_BACK_LIGHT_PIN 21 // ESP32-2432S028R drives its backlight from GPIO21
+#else
+  #define LCD_BACK_LIGHT_PIN 27
+#endif
 #define STARTUP_DISPLAY_MS 3000
 
-// Display configuration. The panel is 320x480 in portrait orientation and is
-// used as a native 480x320 landscape display.
-constexpr int16_t TFT_NATIVE_WIDTH = 320;
-constexpr int16_t TFT_NATIVE_HEIGHT = 480;
-constexpr uint8_t TFT_LANDSCAPE_ROTATION = 1;
-constexpr int16_t TFT_LANDSCAPE_WIDTH = 480;
 
 // User-configurable settings for warnings and thresholds
 int EEPROM_MAGIC_VALUE = 0; // EEPROM magic value to track saved data
@@ -76,8 +113,13 @@ int ERROR_WARNING_COLOR = TFT_WHITE; // Color for error warnings
 
 #ifdef DO_LOGO_DRAW
 #include <PNGdec.h> // PNG decoder library
-#include "startup_image.h"// PNG data for startup logo
-#include "background_image.h" // PNG data for background image
+#if DISPLAY_2_8
+  #include "startup_image_320x240.h" // PNG data for startup logo
+  #include "background_image_320x240.h" // PNG data for background image
+#else
+  #include "startup_image.h" // PNG data for startup logo
+  #include "background_image.h" // PNG data for background image
+#endif
 PNG png; // PNG decoder instance
 #endif
 
@@ -169,11 +211,11 @@ bool drawFlashPng(const unsigned char *imageData, size_t imageSize, const char *
 
 void drawSpeedUnit() {
   // Cover the unit embedded in the background and draw the selected unit.
-  tft.fillRect(174, 238, 68, 20, TFT_BLACK);
+  tft.fillRect(SX(174), SY(238), SX(68), SY(20), TFT_BLACK);
   tft.setTextDatum(MC_DATUM);
   tft.setTextColor(TFT_WHITE, TFT_BLACK);
   tft.setFreeFont(DATAFONTSMALLTEXT);
-  tft.drawString(SPEED_UNIT_LABEL, TFT_LANDSCAPE_WIDTH / 2, 249);
+  tft.drawString(SPEED_UNIT_LABEL, TFT_LANDSCAPE_WIDTH / 2, SY(249));
   tft.setTextDatum(TL_DATUM);
 }
 
@@ -218,7 +260,7 @@ void setup(void) {
   UART.getVescValuesSetup();
   EEPROM_readAnything(EEPROM_MAGIC_VALUE, startup_total_km);
   if (isnan(startup_total_km)) {
-    tft.setCursor(150, 160);
+    tft.setCursor(SX(150), SY(160));
     tft.setTextFont(4);
     tft.setTextDatum(MC_DATUM);
     tft.setTextColor(TFT_RED, TFT_BLACK);
@@ -277,8 +319,8 @@ void loop() {
   snprintf(erpmText, sizeof(erpmText), "%ld", speedDisplayValue);
 
   tft.setTextFont(7);
-  tft.setTextSize(2);
-  const int16_t erpmY = 104;
+  tft.setTextSize(ERPM_TEXT_SIZE);
+  const int16_t erpmY = SY(104);
 
   if (strcmp(erpmText, previousErpmText) != 0) {
     if (previousErpmX >= 0) {
@@ -300,9 +342,11 @@ void loop() {
   #else
   Data1.setTextColor(TFT_BLACK, TFT_BLACK);
   tft.setFreeFont(SPEEDFONT);
-  tft.setCursor(160, 220);
+  tft.setTextSize(SPEED_TEXT_SIZE);
+  tft.setCursor(SX(160), SY(220));
   Data1.setTextColor(COLOR_WARNING_SPEED, TFT_BLACK);
   Data1.print(speedDisplayValue);
+  tft.setTextSize(1);
   #endif
 
   //Vesc Temp --------------------------------------------------------------------------
@@ -316,13 +360,13 @@ void loop() {
     COLOR_WARNING_TEMP_VESC = TFT_GREEN;
   }
 
-    tft.setCursor(20, 298);
+    tft.setCursor(SX(20), SY(298));
     tft.setFreeFont(DATAFONTSMALL);
     Data2.setTextColor(COLOR_WARNING_TEMP_VESC, TFT_BLACK);
     dtostrf(UART.data.tempMosfet, 3, 0, fmt);
     Data2.print(fmt);
 
-    tft.setCursor(20, 315);
+    tft.setCursor(SX(20), SY(315));
     tft.setFreeFont(DATAFONTSMALLTEXT);
     Data2t.setTextColor(TFT_WHITE, TFT_BLACK);
     Data2t.print("VescT"); 
@@ -338,13 +382,13 @@ void loop() {
     COLOR_WARNING_TEMP_MOTOR = TFT_GREEN;
   }
   
-    tft.setCursor(110, 298);
+    tft.setCursor(SX(110), SY(298));
     tft.setFreeFont(DATAFONTSMALL);
     Data11.setTextColor(COLOR_WARNING_TEMP_MOTOR, TFT_BLACK);
     dtostrf(UART.data.tempMotor, 3, 0, fmt);
     Data11.print(fmt);
 
-    tft.setCursor(105, 315);
+    tft.setCursor(SX(105), SY(315));
     tft.setFreeFont(DATAFONTSMALLTEXT);
     Data11t.setTextColor(TFT_WHITE, TFT_BLACK);
     Data11t.print("MotorT"); 
@@ -362,14 +406,14 @@ void loop() {
   }
 
   tft.setFreeFont(DATAFONTSMALL2);
-  tft.setTextSize(2);
+  tft.setTextSize(DATA_TEXT_SIZE);
   Data4.setTextColor(BATTERY_WARNING_COLOR, TFT_BLACK);
-  tft.setCursor(20, 70);
+  tft.setCursor(SX(20), SY(70));
   dtostrf(UART.data.inpVoltage, 3, 1, fmt);
   Data4.print(fmt);
   tft.setTextSize(1);
 
-  tft.setCursor(20, 82);
+  tft.setCursor(SX(20), SY(82));
   tft.setTextFont(1);
   Data4t.setTextColor(TFT_WHITE, TFT_BLACK);
   Data4t.print("Battery");
@@ -378,14 +422,14 @@ void loop() {
 
   if (UART.data.error == 0){ // Display Watts when no error(0)
 	  tft.setFreeFont(DATAFONTSMALL2);
-	  tft.setTextSize(2);
+	  tft.setTextSize(DATA_TEXT_SIZE);
 	  Data10.setTextColor(TFT_WHITE, TFT_BLACK);
-	  tft.setCursor(355, 70);
+	  tft.setCursor(SX(355), SY(70));
 	  dtostrf(watts, 5, 0, fmt);
 	  Data10.print(fmt);
 	  tft.setTextSize(1);
 	
-	  tft.setCursor(410, 82);
+	  tft.setCursor(SX(410), SY(82));
 	  tft.setTextFont(1);
 	  Data10t.setTextColor(TFT_WHITE, TFT_BLACK);
 	  Data10t.print("Watts");
@@ -396,14 +440,14 @@ void loop() {
 	    ERROR_WARNING_COLOR = TFT_GREEN;
 	  }
 	  tft.setFreeFont(DATAFONTSMALL2);
-	  tft.setTextSize(2);
+	  tft.setTextSize(DATA_TEXT_SIZE);
 	  Data10.setTextColor(ERROR_WARNING_COLOR, TFT_BLACK);
-	  tft.setCursor(404, 70);
+	  tft.setCursor(SX(404), SY(70));
 	  dtostrf(UART.data.error, 2, 0, fmt);
 	  Data10.print(fmt);
 	  tft.setTextSize(1);
 				
-	  tft.setCursor(410, 82);
+	  tft.setCursor(SX(410), SY(82));
 	  tft.setTextFont(1);
 	  Data10t.setTextColor(TFT_WHITE, TFT_BLACK);
 	  Data10t.print("Error");
@@ -411,40 +455,40 @@ void loop() {
 
   //Motor-Phase Current --------------------------------------------------------------------------
 
-  tft.setCursor(410, 298);
+  tft.setCursor(SX(410), SY(298));
   tft.setFreeFont(DATAFONTSMALL);
   Data6.setTextColor(TFT_GREEN, TFT_BLACK);
   dtostrf(UART.data.avgMotorCurrent, 3, 0, fmt);
   Data6.print(fmt);
 
-  tft.setCursor(405, 315);
+  tft.setCursor(SX(405), SY(315));
   tft.setFreeFont(DATAFONTSMALLTEXT);
   Data6t.setTextColor(TFT_WHITE, TFT_BLACK);
   Data6t.print("PHASE A");
   
   //Battery Current --------------------------------------------------------------------------
 
-  tft.setCursor(320, 298);
+  tft.setCursor(SX(320), SY(298));
   tft.setFreeFont(DATAFONTSMALL);
   Data7.setTextColor(TFT_GREEN, TFT_BLACK);
   dtostrf(UART.data.avgInputCurrent, 3, 0, fmt);
   Data7.print(fmt);
 
-  tft.setCursor(318, 315);
+  tft.setCursor(SX(318), SY(315));
   tft.setFreeFont(DATAFONTSMALLTEXT);
   Data7t.setTextColor(TFT_WHITE, TFT_BLACK);
   Data7t.print("BATT A");
 
   //Odometer Text (TRIP) --------------------------------------------------------------------------
 
-  tft.setCursor(205, 298);
+  tft.setCursor(SX(205), SY(298));
   tft.setFreeFont(DATAFONTSMALL);
 
   Data9.setTextColor(TFT_WHITE, TFT_BLACK);
   dtostrf(total_km, 4, 0, fmt);
   Data9.print(fmt);
 
-  tft.setCursor(205, 315);
+  tft.setCursor(SX(205), SY(315));
   tft.setFreeFont(DATAFONTSMALLTEXT);
   Data9t.setTextColor(TFT_WHITE, TFT_BLACK);
   Data9t.print("ODOMETER");
