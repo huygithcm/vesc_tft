@@ -43,6 +43,7 @@ constexpr uint8_t TFT_LANDSCAPE_ROTATION = 3;
 #define ERPM_TEXT_SIZE 1
 #define DATA_TEXT_SIZE 1
 #define DATAFONTSMALL &JerseyM54_18pt7b // Alternative small font
+#define SET_SIDE_LABEL_FONT() tft.setTextFont(1)
 
 #define POS_SPEED           35, 150
 #define POS_ERPM_Y          100
@@ -51,15 +52,19 @@ constexpr uint8_t TFT_LANDSCAPE_ROTATION = 3;
 #define POS_VESCT_LABEL     30, 235
 #define POS_MOTORT         125, 220
 #define POS_MOTORT_LABEL   125, 235
-#define POS_BATTERY        270,  25
-#define POS_BATTERY_LABEL  270,  30
-#define POS_WATTS          270,  60
-#define POS_WATTS_LABEL    265,  65
-#define POS_ERROR          270,  60
-#define POS_PHASE_A        270,  95
-#define POS_PHASE_A_LABEL  265, 100
-#define POS_BATT_A         270, 130
-#define POS_BATT_A_LABEL   265, 135
+// The original column starts at x=270, but it only ever held two or three
+// narrow characters there. This fork puts the wattage in that slot, which
+// reaches five characters ("-1650"), so the column is shifted 27px left to keep
+// the widest reading inside the 320px panel.
+#define POS_BATTERY        243,  25
+#define POS_BATTERY_LABEL  238,  30
+#define POS_WATTS          243,  60
+#define POS_WATTS_LABEL    238,  65
+#define POS_ERROR          243,  60
+#define POS_PHASE_A        243,  95
+#define POS_PHASE_A_LABEL  238, 100
+#define POS_BATT_A         243, 130
+#define POS_BATT_A_LABEL   238, 135
 #define POS_ODO            230, 220
 #define POS_ODO_LABEL      230, 235
 #else
@@ -76,6 +81,7 @@ constexpr uint8_t TFT_LANDSCAPE_ROTATION = 1;
 #define ERPM_TEXT_SIZE 2
 #define DATA_TEXT_SIZE 2
 #define DATAFONTSMALL &JerseyM54_18pt7b // Alternative small font
+#define SET_SIDE_LABEL_FONT() tft.setFreeFont(DATAFONTSMALLTEXT)
 
 #define POS_SPEED          160, 220
 #define POS_ERPM_Y         104
@@ -501,7 +507,7 @@ void loop() {
   Data6.print(fmt);
 
   tft.setCursor(POS_PHASE_A_LABEL);
-  tft.setFreeFont(DATAFONTSMALLTEXT);
+  SET_SIDE_LABEL_FONT();
   Data6t.setTextColor(TFT_WHITE, TFT_BLACK);
   Data6t.print("PHASE A");
   
@@ -514,7 +520,7 @@ void loop() {
   Data7.print(fmt);
 
   tft.setCursor(POS_BATT_A_LABEL);
-  tft.setFreeFont(DATAFONTSMALLTEXT);
+  SET_SIDE_LABEL_FONT();
   Data7t.setTextColor(TFT_WHITE, TFT_BLACK);
   Data7t.print("BATT A");
 
