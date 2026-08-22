@@ -3,7 +3,7 @@
 #include <ComEVesc.h> // Communication with VESC controller
 #include <TFT_eSPI.h> // Hardware-specific library for TFT display
 #include <SPI.h>
-#include "EEPROMAnything.h" // Easy access to EEPROM storage
+#include "common/EEPROMAnything.h" // Easy access to EEPROM storage
 
 // Global variables for tracking speed, distance, and motor data
 float trip;
@@ -16,94 +16,22 @@ int brightness = 255;
 char fmt[10];
 
 
-// Display variant. The dashboard is laid out for the 3.5" panel (480x320);
-// DISPLAY_2_8 rebuilds the same layout on the 2.8" ESP32-2432S028R (320x240).
-// platformio.ini selects it; building without the flag keeps the 3.5" layout.
+// PlatformIO selects one display profile. Keep all panel-specific geometry and
+// assets inside src/displays so the VESC logic below remains shared.
 #ifndef DISPLAY_2_8
   #define DISPLAY_2_8 0
 #endif
 
 #if DISPLAY_2_8
-// 2.8" ESP32-2432S028R (320x240). The geometry, the rotation and every
-// coordinate below are taken from the project this display was forked from
-// (https://github.com/Gh0513d/SVD), which was written for this exact panel, so
-// the layout is the one that was already proven on it rather than a rescale of
-// the 3.5" one.
-constexpr int16_t TFT_NATIVE_WIDTH = 240;
-constexpr int16_t TFT_NATIVE_HEIGHT = 320;
-constexpr int16_t TFT_LANDSCAPE_WIDTH = 320;
-constexpr uint8_t TFT_LANDSCAPE_ROTATION = 3;
-
-// The original draws on a plain black screen; it has no background artwork and
-// so no baked-in unit label to cover up either.
-#define DRAW_BACKGROUND 0
-
-#define SPEEDFONT &JerseyM54_82pt7b // Large font for displaying speed
-#define SPEED_TEXT_SIZE 1
-#define ERPM_TEXT_SIZE 1
-#define DATA_TEXT_SIZE 1
-#define DATAFONTSMALL &JerseyM54_18pt7b // Alternative small font
-#define SET_SIDE_LABEL_FONT() tft.setTextFont(1)
-
-#define POS_SPEED           35, 150
-#define POS_ERPM_Y          100
-#define POS_SETUP_MSG       40, 160
-#define POS_VESCT           20, 220
-#define POS_VESCT_LABEL     30, 235
-#define POS_MOTORT         125, 220
-#define POS_MOTORT_LABEL   125, 235
-// The original column starts at x=270, but it only ever held two or three
-// narrow characters there. This fork puts the wattage in that slot, which
-// reaches five characters ("-1650"), so the column is shifted 27px left to keep
-// the widest reading inside the 320px panel.
-#define POS_BATTERY        243,  25
-#define POS_BATTERY_LABEL  238,  30
-#define POS_WATTS          243,  60
-#define POS_WATTS_LABEL    238,  65
-#define POS_ERROR          243,  60
-#define POS_PHASE_A        243,  95
-#define POS_PHASE_A_LABEL  238, 100
-#define POS_BATT_A         243, 130
-#define POS_BATT_A_LABEL   238, 135
-#define POS_ODO            230, 220
-#define POS_ODO_LABEL      230, 235
+  #include "displays/2_8_inch/display_config.h"
 #else
-// 3.5" panel (480x320), the layout this fork was customised for.
-constexpr int16_t TFT_NATIVE_WIDTH = 320;
-constexpr int16_t TFT_NATIVE_HEIGHT = 480;
-constexpr int16_t TFT_LANDSCAPE_WIDTH = 480;
-constexpr uint8_t TFT_LANDSCAPE_ROTATION = 1;
-
-#define DRAW_BACKGROUND 1
-
-#define SPEEDFONT &JerseyM54_82pt7b // Large font for displaying speed
-#define SPEED_TEXT_SIZE 1
-#define ERPM_TEXT_SIZE 2
-#define DATA_TEXT_SIZE 2
-#define DATAFONTSMALL &JerseyM54_18pt7b // Alternative small font
-#define SET_SIDE_LABEL_FONT() tft.setFreeFont(DATAFONTSMALLTEXT)
-
-#define POS_SPEED          160, 220
-#define POS_ERPM_Y         104
-#define POS_SETUP_MSG      150, 160
-#define POS_VESCT           20, 298
-#define POS_VESCT_LABEL     20, 315
-#define POS_MOTORT         110, 298
-#define POS_MOTORT_LABEL   105, 315
-#define POS_BATTERY         20,  70
-#define POS_BATTERY_LABEL   20,  82
-#define POS_WATTS          355,  70
-#define POS_WATTS_LABEL    410,  82
-#define POS_ERROR          404,  70
-#define POS_PHASE_A        410, 298
-#define POS_PHASE_A_LABEL  405, 315
-#define POS_BATT_A         320, 298
-#define POS_BATT_A_LABEL   318, 315
-#define POS_ODO            205, 298
-#define POS_ODO_LABEL      205, 315
+  #include "displays/3_5_inch/display_config.h"
 #endif
+#define SPEEDFONT &JerseyM54_82pt7b // Large font for displaying speed
+#define DATAFONTSMALL &JerseyM54_18pt7b // Alternative small font
 #define DATAFONTSMALL2 &JerseyM54_14pt7b // Base font for Battery and Watts values
 #define DATAFONTSMALLTEXT &Blockletter8pt7b // Font for smaller text labels
+#define SET_SIDE_LABEL_FONT() tft.setFreeFont(DATAFONTSMALLTEXT)
 
 // Speed and distance come straight from the VESC (COMM_GET_VALUES_SETUP), which converts
 // them using the motor poles, gear ratio and wheel diameter stored in its own settings
@@ -122,11 +50,6 @@ constexpr uint8_t TFT_LANDSCAPE_ROTATION = 1;
 #define TXD2 22 // DISPLAY TX GPIO22 -> VESC RX
 
 #define LDR_PIN 34 // Light Detecting Resistor that sits on top right of the display
-#if DISPLAY_2_8
-  #define LCD_BACK_LIGHT_PIN 21 // ESP32-2432S028R drives its backlight from GPIO21
-#else
-  #define LCD_BACK_LIGHT_PIN 27
-#endif
 #define STARTUP_DISPLAY_MS 3000
 
 
@@ -158,10 +81,11 @@ int ERROR_WARNING_COLOR = TFT_WHITE; // Color for error warnings
 #ifdef DO_LOGO_DRAW
 #include <PNGdec.h> // PNG decoder library
 #if DISPLAY_2_8
-  #include "startup_image_320x240.h" // PNG data for startup logo
+  #include "displays/2_8_inch/generated/startup_image.h"
+  #include "displays/2_8_inch/generated/background_image.h"
 #else
-  #include "startup_image.h" // PNG data for startup logo
-  #include "background_image.h" // PNG data for background image
+  #include "displays/3_5_inch/generated/startup_image.h"
+  #include "displays/3_5_inch/generated/background_image.h"
 #endif
 PNG png; // PNG decoder instance
 #endif
@@ -252,7 +176,7 @@ bool drawFlashPng(const unsigned char *imageData, size_t imageSize, const char *
 }
 #endif
 
-#if DRAW_BACKGROUND
+#if DRAW_BACKGROUND && REDRAW_SPEED_UNIT
 void drawSpeedUnit() {
   // Cover the unit embedded in the background and draw the selected unit.
   tft.fillRect(174, 238, 68, 20, TFT_BLACK);
@@ -276,6 +200,7 @@ void checkvalues() {
 void setup(void) {
   #ifdef DEBUG_MODE
   Serial.begin(115200); // Debug MicroUSB
+  Serial.printf("Display profile: %s\n", DISPLAY_NAME);
   #endif
 
   VescSerial.begin(115200, SERIAL_8N1, RXD2, TXD2); // VESC RX TX
@@ -326,7 +251,9 @@ void setup(void) {
   tft.fillScreen(TFT_BLACK);
   #if DRAW_BACKGROUND
   drawFlashPng(background_image, sizeof(background_image), "background");
+  #if REDRAW_SPEED_UNIT
   drawSpeedUnit();
+  #endif
   #endif
 }
 void loop() {
@@ -396,11 +323,10 @@ void loop() {
 
   //Vesc Temp --------------------------------------------------------------------------
 
-  if (UART.data.tempMosfet > VESC_TEMP_WARNING1) {
-    COLOR_WARNING_TEMP_VESC = TFT_YELLOW;
-  }
   if (UART.data.tempMosfet > VESC_TEMP_WARNING2) {
     COLOR_WARNING_TEMP_VESC = TFT_RED;
+  } else if (UART.data.tempMosfet > VESC_TEMP_WARNING1) {
+    COLOR_WARNING_TEMP_VESC = TFT_YELLOW;
   } else {
     COLOR_WARNING_TEMP_VESC = TFT_GREEN;
   }
@@ -418,11 +344,10 @@ void loop() {
   
   //Motor Temp --------------------------------------------------------------------------
 
-  if (UART.data.tempMotor > MOTOR_TEMP_WARNING1) {
-    COLOR_WARNING_TEMP_MOTOR = TFT_YELLOW;
-  }
   if (UART.data.tempMotor > MOTOR_TEMP_WARNING2) {
     COLOR_WARNING_TEMP_MOTOR = TFT_RED;
+  } else if (UART.data.tempMotor > MOTOR_TEMP_WARNING1) {
+    COLOR_WARNING_TEMP_MOTOR = TFT_YELLOW;
   } else {
     COLOR_WARNING_TEMP_MOTOR = TFT_GREEN;
   }
@@ -446,7 +371,7 @@ void loop() {
     BATTERY_WARNING_COLOR = TFT_RED;
   } else if (UART.data.inpVoltage < BATTERY_WARNING_LOW) {
     BATTERY_WARNING_COLOR = TFT_YELLOW;
-  } else if (BATTERY_WARNING_LOW < UART.data.inpVoltage < BATTERY_WARNING_HIGH) {
+  } else {
     BATTERY_WARNING_COLOR = TFT_GREEN;
   }
 

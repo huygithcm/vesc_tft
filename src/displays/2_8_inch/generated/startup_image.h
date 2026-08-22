@@ -1,4 +1,4 @@
-// Generated from src/assets/startup_480x320.png by tools/png_to_header.py
+// Generated from src/displays/2_8_inch/assets/startup.png by tools/png_to_header.py
 // Native image size: 320x240; PNG byte size: 65436
 static const unsigned char startup_image[] PROGMEM = {
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
