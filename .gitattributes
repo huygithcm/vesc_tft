@@ -1,0 +1,3 @@
+# The image generator writes deterministic LF-only C headers. Keep that line
+# ending on every OS so rerunning the documented commands leaves Git clean.
+src/displays/*/generated/*.h text eol=lf
